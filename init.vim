@@ -45,6 +45,9 @@ Plug 'lewis6991/satellite.nvim'
 " typst
 Plug 'chomosuke/typst-preview.nvim', {'tag': 'v1.*'}
 
+" Org notes and agenda
+Plug 'xheisenbugx/org.nvim'
+
 call plug#end()
 
 filetype plugin indent on
@@ -147,6 +150,47 @@ lua <<EOF
 
   require('gitsigns').setup()
   require('satellite').setup()
+
+  local org_ok, org = pcall(require, 'org')
+  if org_ok then
+    org.setup({
+      org_directory = '/Users/clarkzjw/Dropbox/Documents/Org',
+      agenda_files = { '/Users/clarkzjw/Dropbox/Documents/Org/**/*.org' },
+      default_notes_file = '/Users/clarkzjw/Dropbox/Documents/Org/refile.org',
+      capture = {
+        templates = {
+          t = {
+            description = 'Task',
+            headline = 'Tasks',
+            prepend = true,
+            template = function(ctx)
+              if ctx.origin_file and ctx.origin_cursor then
+                local line = ctx.origin_cursor[1]
+                local path = vim.fn.fnamemodify(ctx.origin_file, ':~')
+                ctx.annotation = require('org.links').format(
+                  'file:' .. path .. '::' .. line,
+                  vim.fn.fnamemodify(ctx.origin_file, ':t') .. ':' .. line)
+              end
+              -- Org's %<...> formatter drops seconds from its date value.
+              return '* TODO %?\n  ' .. os.date('[%Y-%m-%d %a %H:%M:%S]') .. '\n  %a'
+            end,
+          },
+        },
+      },
+      links = {
+        -- "other-window" can select Neo-tree and search its buffer before
+        -- Neo-tree redirects the file, losing the link's target position.
+        frame_setup = { file = 'current' },
+      },
+      agenda = {
+        -- config.org_agenda creates a split without Org's :only layout reset.
+        window = 'current',
+        window_frame_fractions = { 0.5, 0.5 },
+      },
+    })
+    require('config.org_calendar').setup()
+    require('config.org_agenda').setup()
+  end
 
   require 'typst-preview'.setup {
   -- Setting this true will enable logging debug information to
@@ -793,6 +837,18 @@ lua <<EOF
     })
   })
   cmp.event:on('confirm_done', require('nvim-autopairs.completion.cmp').on_confirm_done())
+
+  if org_ok then
+    cmp.register_source('org', require('org.completion.cmp').new())
+    cmp.setup.filetype('org', {
+      sources = cmp.config.sources({
+        { name = 'org' },
+        { name = 'mini_snippets' },
+      }, {
+        { name = 'buffer' },
+      }),
+    })
+  end
 
   -- To use git you need to install the plugin petertriho/cmp-git and uncomment lines below
   -- Set configuration for specific filetype.
