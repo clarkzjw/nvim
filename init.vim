@@ -66,12 +66,21 @@ set colorcolumn=120
 function! s:ApplyFixedSoftWrap() abort
   if &buftype ==# ''
     execute 'silent! Wrapwidth ' . str2nr(&colorcolumn)
+    silent! Wrapwidth!
+  endif
+endfunction
+
+function! s:RefreshFixedSoftWrap(bufnr) abort
+  let win = bufnr('%') == a:bufnr ? win_getid() : get(win_findbuf(a:bufnr), 0, 0)
+  if win != 0
+    call win_execute(win, 'call ' . expand('<SID>') . 'ApplyFixedSoftWrap()')
   endif
 endfunction
 
 augroup fixed_soft_wrap
   autocmd!
-  autocmd BufWinEnter * call <SID>ApplyFixedSoftWrap()
+  autocmd BufWinEnter,WinEnter,FocusGained * call <SID>ApplyFixedSoftWrap()
+  autocmd FileChangedShellPost,BufWritePost * call <SID>RefreshFixedSoftWrap(str2nr(expand('<abuf>')))
 augroup END
 
 let g:vimtex_compiler_method = 'latexmk'
@@ -98,7 +107,15 @@ lua <<EOF
   local auto_reload_group = vim.api.nvim_create_augroup('AutoReloadFromDisk', { clear = true })
   vim.api.nvim_create_autocmd({ 'FocusGained', 'BufEnter', 'CursorHold', 'CursorHoldI' }, {
     group = auto_reload_group,
-    command = 'checktime',
+    nested = true,
+    callback = function()
+      for _, bufnr in ipairs(vim.api.nvim_list_bufs()) do
+        if vim.api.nvim_buf_is_loaded(bufnr) and vim.bo[bufnr].buftype == ''
+          and not vim.bo[bufnr].modified then
+          vim.cmd('checktime ' .. bufnr)
+        end
+      end
+    end,
     desc = 'Reload files changed outside Neovim',
   })
 
@@ -205,6 +222,46 @@ lua <<EOF
     return path_of_buffer
   end,
   }
+
+  local preview_servers = require('typst-preview.servers')
+  local preview_reload_group = vim.api.nvim_create_augroup('TypstPreviewExternalEdits', { clear = true })
+  vim.api.nvim_create_autocmd('FileChangedShellPost', {
+    group = preview_reload_group,
+    pattern = '*.typ',
+    callback = function(event)
+      if not vim.api.nvim_buf_is_loaded(event.buf) or vim.bo[event.buf].modified then
+        return
+      end
+      local path = vim.api.nvim_buf_get_name(event.buf)
+      local content = table.concat(vim.api.nvim_buf_get_lines(event.buf, 0, -1, false), '\n')
+      for _, server in ipairs(preview_servers.get_all()) do
+        preview_servers.update_memory_file(server, path, content)
+      end
+    end,
+    desc = 'Refresh preview memory after reloading an externally edited Typst file',
+  })
+
+  -- CursorHold only fires once while idle. Keep checking while an agent edits
+  -- files and the preview is running, without touching unsaved local changes.
+  local preview_reload_timer = assert(vim.uv.new_timer())
+  preview_reload_timer:start(1000, 1000, vim.schedule_wrap(function()
+    if vim.fn.mode() ~= 'n' or #preview_servers.get_all() == 0 then
+      return
+    end
+    for _, bufnr in ipairs(vim.api.nvim_list_bufs()) do
+      if vim.api.nvim_buf_is_loaded(bufnr) and vim.bo[bufnr].filetype == 'typst'
+        and not vim.bo[bufnr].modified then
+        vim.cmd('checktime ' .. bufnr)
+      end
+    end
+  end))
+  vim.api.nvim_create_autocmd('VimLeavePre', {
+    group = preview_reload_group,
+    callback = function()
+      preview_reload_timer:stop()
+      preview_reload_timer:close()
+    end,
+  })
 
   require('snacks').setup({
     image = {
