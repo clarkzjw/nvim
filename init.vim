@@ -54,6 +54,10 @@ filetype plugin indent on
 syntax enable
 
 set number
+set tabstop=4
+set shiftwidth=4
+set softtabstop=4
+set expandtab
 " set relativenumber
 set mouse=a
 " Also makes native command-name completion case-insensitive for nvim-cmp.
