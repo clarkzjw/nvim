@@ -187,9 +187,41 @@ lua <<EOF
         window = 'current',
         window_frame_fractions = { 0.5, 0.5 },
       },
+      extensions = {
+        roam = {
+          directory = '/Users/clarkzjw/Dropbox/Documents/Org/knowledge',
+          picker = 'telescope',
+          display_olp = true,
+          update_on_save = true,
+          buffer = {
+            position = 'right',
+            width = 45,
+          },
+          capture_templates = {
+            d = {
+              description = 'Note',
+              type = 'plain',
+              target = '${folder=general}/${slug}-${id}.org',
+              head = '#+title: ${title}\n#+filetags: :note:\n',
+              template = '* Notes\n%?\n\n* Sources\n\n* Related notes\n',
+              unnarrowed = true,
+            },
+            t = {
+              description = 'Topic / index',
+              type = 'plain',
+              target = '${folder=general}/${slug}-${id}.org',
+              head = '#+title: ${title}\n#+filetags: :topic:\n',
+              template = '* Overview\n%?\n\n* Subtopics\n\n* Related topics\n',
+              unnarrowed = true,
+            },
+          },
+          extract_new_file_path = 'extracted/${slug}-${id}.org',
+        },
+      },
     })
     require('config.org_calendar').setup()
     require('config.org_agenda').setup()
+    require('config.org_index').setup()
   end
 
   require 'typst-preview'.setup {
